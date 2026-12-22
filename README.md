@@ -6,6 +6,16 @@
 - 形态：手机优先 PWA（本地优先，无后端），安卓/vivo Chrome 安装到主屏
 - 技术栈：React 19 + Vite + TypeScript + Tailwind CSS 4 + Dexie(IndexedDB) + Recharts + vite-plugin-pwa
 
+## 本地一键启动（不用敲命令）
+
+桌面有两个按钮（双击即可）：
+
+- **启动人生游戏.bat**：启动本地服务并自动打开 `http://127.0.0.1:4173/`；若服务已在运行则直接打开浏览器。
+- **停止人生游戏.bat**：停止本地服务。
+
+也可直接双击项目目录里的 `start-server.bat` / `stop-server.bat`（桌面按钮是调用它们）。
+服务以最小化窗口运行（任务栏标题 `LifeGame Server`），日志写在 `logs/server.log`；关掉该窗口等于停止服务。
+
 ## 开发
 
 ```bash
