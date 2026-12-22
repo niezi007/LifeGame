@@ -1,0 +1,48 @@
+# 人生游戏 · LifeGame
+
+把日常好习惯变成可积累的能量：**打卡得能量 → 能量兑换奖励 → 累计能量变成经验 → 经验升级 → 每周自动统计**。
+
+- 需求文档：`F:\叶子的正念知识库\Outputs\05-人生游戏系统\需求文档.md`
+- 形态：手机优先 PWA（本地优先，无后端），安卓/vivo Chrome 安装到主屏
+- 技术栈：React 19 + Vite + TypeScript + Tailwind CSS 4 + Dexie(IndexedDB) + Recharts + vite-plugin-pwa
+
+## 开发
+
+```bash
+npm install
+npm run dev       # 本地开发
+npm run test      # 领域逻辑单测（vitest）
+npm run build     # 类型检查 + 生产构建（输出 dist/）
+npm run preview   # 预览构建产物
+```
+
+## 部署（免费）
+
+1. 把本仓库推到 GitHub（public 或 private 均可，Cloudflare Pages 支持私有仓库）。
+2. Cloudflare Dashboard → Workers & Pages → Create → Pages → Connect to Git → 选择本仓库。
+3. 构建命令 `npm run build`，输出目录 `dist`。
+4. 部署完成后得到 `https://<project>.pages.dev`（自带 HTTPS）。
+5. vivo 手机用 Chrome 打开 → 菜单 →「安装应用 / 添加到主屏幕」。
+
+备选：Vercel / GitHub Pages（同样免费、自带 HTTPS）。
+
+## 功能（P0）
+
+- 今日：9 个习惯打卡 / 撤销、能量余额、经验进度条、等级、连续天数、今日已得
+- 统计：周切换、本周概览、每日能量柱状图、习惯热力图、各习惯次数、本周 vs 上周、30 天经验曲线、本周兑换
+- 兑换：体验类 + 消费类礼品、二次确认、兑换记录、标记已兑现
+- 我的：14 个徽章墙、规则说明、导出 / 导入 JSON、7 天未备份提醒
+- 本地优先：IndexedDB 存储，Service Worker 离线可打卡
+- 机制：能量=余额（可消耗），经验=累计正向能量（只增不减）；兑换只扣能量；断签只归零连续天数；连续 7/14/30/60/100 天里程碑奖励
+
+## 目录
+
+```
+src/
+  domain/        纯函数：类型、常量（习惯/等级/徽章/礼品）、游戏规则
+  db/            Dexie schema、读写动作、数据导入导出、useGameData
+  features/      today / stats / rewards / me 四个页面
+  App.tsx        底部 Tab 导航
+scripts/         图标生成脚本
+public/icons/    PWA 图标
+```
