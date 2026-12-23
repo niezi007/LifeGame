@@ -23,7 +23,7 @@ beforeEach(async () => {
 describe('db actions', () => {
   it('seeds habits and rewards', async () => {
     expect(await db.habits.count()).toBe(9)
-    expect(await db.rewards.count()).toBe(10)
+    expect(await db.rewards.count()).toBe(8)
   })
 
   it('adds a non-repeatable checkin once per day', async () => {
@@ -114,7 +114,7 @@ describe('db actions', () => {
 
     await importData(JSON.parse(snapshot))
     expect(await db.checkins.count()).toBe(1)
-    expect(await db.rewards.count()).toBe(10)
+    expect(await db.rewards.count()).toBe(8)
     expect(sumEnergy(await db.ledger.toArray())).toBe(5)
   })
 

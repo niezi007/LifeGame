@@ -50,8 +50,6 @@ export const BADGES: BadgeDef[] = [
 
 export const REWARDS: Reward[] = [
   { id: 'exp_show', name: '看一集喜欢的剧', cost: 30, category: 'experience', active: true },
-  { id: 'exp_game', name: '打一小时游戏', cost: 40, category: 'experience', active: true },
-  { id: 'exp_phone', name: '刷 30 分钟手机', cost: 30, category: 'experience', active: true },
   { id: 'exp_ball', name: '约朋友打球/聚会', cost: 80, category: 'experience', active: true },
   { id: 'exp_lie', name: '躺平半天', cost: 80, category: 'experience', active: true },
   { id: 'exp_eat', name: '吃一顿想吃的', cost: 100, category: 'experience', active: true },
@@ -65,3 +63,6 @@ export const REWARD_CATEGORY_LABEL: Record<string, string> = {
   experience: '体验 / 时间',
   spend: '消费',
 }
+
+// 已下线的礼品：启动时从本地库移除，避免旧数据里还留着（历史兑换记录保留快照，不受影响）
+export const RETIRED_REWARD_IDS: string[] = ['exp_game', 'exp_phone']

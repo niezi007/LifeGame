@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie'
-import { HABITS, REWARDS, STREAK_MILESTONES } from '../domain/constants'
+import { HABITS, RETIRED_REWARD_IDS, REWARDS, STREAK_MILESTONES } from '../domain/constants'
 import {
   computeStreak,
   countByHabit,
@@ -68,6 +68,7 @@ export async function initDB(): Promise<void> {
   await db.open()
   if ((await db.habits.count()) === 0) await db.habits.bulkPut(HABITS)
   if ((await db.rewards.count()) === 0) await db.rewards.bulkPut(REWARDS)
+  if (RETIRED_REWARD_IDS.length > 0) await db.rewards.bulkDelete(RETIRED_REWARD_IDS)
 }
 
 export async function addCheckin(
