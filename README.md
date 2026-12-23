@@ -36,6 +36,17 @@ npm run preview   # 预览构建产物
 
 备选：Vercel / GitHub Pages（同样免费、自带 HTTPS）。
 
+### GitHub Pages（项目站点，子路径 `/LifeGame/`）
+
+仓库已带 `.github/workflows/deploy-pages.yml`：推送到 `main` 后自动测试、构建（`VITE_BASE=/LifeGame/`）并发布 `dist/`。
+
+首次需要：GitHub 仓库 **Settings → Pages → Build and deployment → Source 选 `GitHub Actions`**，
+然后在 **Actions** 页运行一次 `Deploy to GitHub Pages`。之后访问 `https://<用户名>.github.io/LifeGame/`。
+
+- 部署路径由环境变量 `VITE_BASE` 控制：本地与 Cloudflare Pages 用默认 `/`，GitHub Pages 用 `/LifeGame/`。
+- 注意：不要用「Deploy from a branch → main / root」——那会把 Vite 开发入口当站点，页面是白的。
+- `pages.dev` 在中国大陆直连打不开；GitHub Pages 国内访问也不稳定，仅作备用入口。
+
 ## 功能（P0）
 
 - 今日：9 个习惯打卡 / 撤销、能量余额、经验进度条、等级、连续天数、今日已得
