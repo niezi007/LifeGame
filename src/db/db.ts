@@ -64,10 +64,46 @@ function uuid(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
+type SeedItem = { id: string; active: boolean }
+
+/**
+ * 把种子定义同步到已有本地库：
+ * - 新 id → 插入
+ * - 已有 id 但字段变了（名称/分值/顺序等）→ 更新定义，历史打卡与流水不动
+ * - 常量里删掉的 id → 软下线（active=false），不物理删除，历史统计仍可追溯
+ */
+async function syncSeed<T extends SeedItem>(
+  table: Table<T, string>,
+  seeds: T[],
+): Promise<void> {
+  const existing = await table.toArray()
+  const byId = new Map(existing.map((e) => [e.id, e]))
+  const seedIds = new Set(seeds.map((s) => s.id))
+
+  const toPut: T[] = []
+  for (const s of seeds) {
+    const cur = byId.get(s.id)
+    if (!cur || JSON.stringify(cur) !== JSON.stringify(s)) toPut.push(s)
+  }
+  const toRetire: T[] = existing
+    .filter((e) => e.active && !seedIds.has(e.id))
+    .map((e) => ({ ...e, active: false }))
+
+  if (toPut.length > 0) await table.bulkPut(toPut)
+  if (toRetire.length > 0) await table.bulkPut(toRetire)
+}
+
+export async function syncSeedData(
+  habits: Habit[] = HABITS,
+  rewards: Reward[] = REWARDS,
+): Promise<void> {
+  await syncSeed(db.habits, habits)
+  await syncSeed(db.rewards, rewards)
+}
+
 export async function initDB(): Promise<void> {
   await db.open()
-  if ((await db.habits.count()) === 0) await db.habits.bulkPut(HABITS)
-  if ((await db.rewards.count()) === 0) await db.rewards.bulkPut(REWARDS)
+  await syncSeedData()
   if (RETIRED_REWARD_IDS.length > 0) await db.rewards.bulkDelete(RETIRED_REWARD_IDS)
 }
 

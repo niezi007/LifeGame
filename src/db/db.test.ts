@@ -9,8 +9,10 @@ import {
   importData,
   initDB,
   redeemReward,
+  syncSeedData,
   undoLastCheckin,
 } from './db'
+import { HABITS, REWARDS } from '../domain/constants'
 import { dateAdd, sumEnergy, sumXp, todayStr } from '../domain/game'
 import type { Checkin } from '../domain/types'
 
@@ -120,5 +122,62 @@ describe('db actions', () => {
 
   it('rejects malformed import payload', async () => {
     await expect(importData({ version: 2 } as never)).rejects.toThrow('备份文件格式不正确')
+  })
+
+  it('updates changed habit definition on sync, history keeps old values', async () => {
+    await addCheckin('read_book_1h') // 旧分值 5
+    const changed = HABITS.map((h) =>
+      h.id === 'read_book_1h' ? { ...h, name: '读纸书 45 分钟', energy: 7 } : h,
+    )
+    await syncSeedData(changed, REWARDS)
+
+    const habit = await db.habits.get('read_book_1h')
+    expect(habit?.name).toBe('读纸书 45 分钟')
+    expect(habit?.energy).toBe(7)
+    // 历史流水仍是旧分值，不被追溯修改
+    expect(sumEnergy(await db.ledger.toArray())).toBe(5)
+
+    // 之后新打卡按新分值计
+    await addCheckin('read_book_1h')
+    expect(sumEnergy(await db.ledger.toArray())).toBe(12)
+  })
+
+  it('inserts new seed items and soft-retires removed ones', async () => {
+    await addCheckin('meditation_10')
+
+    const added = [
+      ...HABITS,
+      {
+        id: 'walk_30',
+        name: '散步 30 分钟',
+        emoji: '🚶',
+        energy: 2,
+        repeatable: true,
+        dailyLimit: null,
+        sortOrder: 10,
+        active: true,
+      },
+    ]
+    await syncSeedData(
+      added.filter((h) => h.id !== 'meditation_10'),
+      REWARDS.map((r) => (r.id === 'sp_bbq' ? { ...r, cost: 60 } : r)).filter(
+        (r) => r.id !== 'exp_lie',
+      ),
+    )
+
+    // 新增的习惯入库
+    expect((await db.habits.get('walk_30'))?.name).toBe('散步 30 分钟')
+    // 删掉的习惯不物理删除，只是下线，历史打卡仍保留
+    expect((await db.habits.get('meditation_10'))?.active).toBe(false)
+    expect((await db.checkins.toArray()).some((c) => c.habitId === 'meditation_10')).toBe(true)
+    // 礼品改价生效、删掉的礼品下线
+    expect((await db.rewards.get('sp_bbq'))?.cost).toBe(60)
+    expect((await db.rewards.get('exp_lie'))?.active).toBe(false)
+
+    // 再把删掉的加回来，会重新上线
+    await syncSeedData(HABITS, REWARDS)
+    expect((await db.habits.get('meditation_10'))?.active).toBe(true)
+    expect((await db.rewards.get('exp_lie'))?.active).toBe(true)
+    expect((await db.rewards.get('sp_bbq'))?.cost).toBe(50)
   })
 })
