@@ -1,7 +1,17 @@
 import { db, initDB } from './db'
 
 export const DB_RECOVERED_EVENT = 'lg:db-recovered'
+/**
+ * 页面数据的「刷新信号」：即使数据库连接没断，页面被挂到后台再回来时，
+ * liveQuery 订阅也可能已经失效（写入成功但界面不刷新）。收到该事件后
+ * useGameData 会重新订阅并读取一次。
+ */
+export const DATA_REFRESH_EVENT = 'lg:data-refresh'
 export const ACTION_TIMEOUT = 3000
+
+export function requestDataRefresh(): void {
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(DATA_REFRESH_EVENT))
+}
 
 export class TimeoutError extends Error {
   constructor(message = '操作超时') {
@@ -66,6 +76,7 @@ export function notifyRecovered(): void {
 export async function recoverAndNotify(): Promise<boolean> {
   const ok = await recoverDB()
   notifyRecovered()
+  requestDataRefresh()
   return ok
 }
 
@@ -74,13 +85,17 @@ export type ActionResult<T> = { ok: true; value: T } | { ok: false; error: unkno
 /**
  * 包住一次数据库操作：超时或抛错就自动重连并通知页面重挂，
  * 不自动重试写操作，避免挂起的写入其实已经落库时被重复执行。
+ * 成功后主动发一次刷新信号：写入已落库，界面必须重新读一次，
+ * 这样即使 liveQuery 订阅在后台冻结后失效，也能立刻看到最新数据。
  */
 export async function runAction<T>(
   action: () => Promise<T>,
   timeoutMs = ACTION_TIMEOUT,
 ): Promise<ActionResult<T>> {
   try {
-    return { ok: true, value: await withTimeout(action(), timeoutMs) }
+    const value = await withTimeout(action(), timeoutMs)
+    requestDataRefresh()
+    return { ok: true, value }
   } catch (error) {
     await recoverAndNotify()
     return { ok: false, error }

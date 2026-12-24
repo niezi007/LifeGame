@@ -1,6 +1,6 @@
 import { Component, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { initDB } from './db/db'
-import { DB_RECOVERED_EVENT, ensureDB, recoverDB } from './db/connection'
+import { DB_RECOVERED_EVENT, ensureDB, recoverDB, requestDataRefresh } from './db/connection'
 import { todayStr } from './domain/game'
 import MePage from './features/me/MePage'
 import RewardsPage from './features/rewards/RewardsPage'
@@ -93,6 +93,9 @@ export default function App() {
           lastToday.current = today
           remountPages()
         }
+        // 不管探活结果如何，先让页面重读一次：
+        // 连接可能还是好的，但 liveQuery 订阅在后台冻结后已经失效
+        requestDataRefresh()
         const health = await ensureDB()
         if (health === 'recovered') {
           remountPages()

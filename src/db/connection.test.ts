@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { addCheckin, db, initDB } from './db'
-import { ensureDB, pingDB, recoverDB, runAction, withTimeout } from './connection'
+import { ensureDB, pingDB, recoverDB, runAction, withTimeout, DATA_REFRESH_EVENT } from './connection'
 
 beforeEach(async () => {
   db.close()
@@ -52,5 +52,22 @@ describe('db connection resilience', () => {
     const res = await runAction(() => new Promise<never>(() => {}), 30)
     expect(res.ok).toBe(false)
     expect(await pingDB()).toBe(true)
+  })
+
+  it('runAction asks the UI to refresh after a successful write', async () => {
+    const target = new EventTarget()
+    let count = 0
+    target.addEventListener(DATA_REFRESH_EVENT, () => {
+      count += 1
+    })
+    const g = globalThis as unknown as { window?: unknown }
+    const prev = g.window
+    g.window = target
+    try {
+      await runAction(() => addCheckin('meditation_10'))
+    } finally {
+      g.window = prev
+    }
+    expect(count).toBe(1)
   })
 })
