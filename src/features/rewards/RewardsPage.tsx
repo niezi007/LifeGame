@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { fulfillRedemption, redeemReward } from '../../db/db'
+import { runAction } from '../../db/connection'
 import { useGameData } from '../../db/useGameData'
 import { REWARD_CATEGORY_LABEL } from '../../domain/constants'
 import { sumEnergy } from '../../domain/game'
@@ -27,10 +28,16 @@ export default function RewardsPage() {
   ]
 
   const doRedeem = async (reward: Reward) => {
-    const res = await redeemReward(reward.id)
     setConfirm(null)
+    const result = await runAction(() => redeemReward(reward.id))
+    if (!result.ok) return
+    const res = result.value
     if (res.ok) showToast(`已兑换「${reward.name}」-${reward.cost} 能量`)
     else if (res.reason) showToast(res.reason)
+  }
+
+  const doFulfill = async (id: string) => {
+    await runAction(() => fulfillRedemption(id))
   }
 
   const history = [...redemptions].sort((a, b) => b.redeemedAt - a.redeemedAt)
@@ -111,7 +118,7 @@ export default function RewardsPage() {
                   <span className="text-xs font-semibold text-emerald-600">✓ 已兑现</span>
                 ) : (
                   <button
-                    onClick={() => fulfillRedemption(r.id)}
+                    onClick={() => doFulfill(r.id)}
                     className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700 active:scale-95"
                   >
                     标记已兑现

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { exportData, importData, markBackupNow } from '../../db/db'
+import { runAction } from '../../db/connection'
 import { useGameData } from '../../db/useGameData'
 import { BADGES } from '../../domain/constants'
 import { todayStr } from '../../domain/game'
@@ -28,8 +29,13 @@ export default function MePage() {
     : '尚未备份'
 
   const handleExport = async () => {
+    const result = await runAction(() => exportData(), 5000)
+    if (!result.ok) {
+      showToast('导出失败，已重新连接，请再试一次')
+      return
+    }
     try {
-      const payload = await exportData()
+      const payload = result.value
       const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
       const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
@@ -51,7 +57,11 @@ export default function MePage() {
       const text = await file.text()
       const data = JSON.parse(text) as ExportPayload
       if (!window.confirm('导入会覆盖当前所有数据，确定继续？')) return
-      await importData(data)
+      const result = await runAction(() => importData(data), 8000)
+      if (!result.ok) {
+        showToast('导入失败，已重新连接，请再试一次')
+        return
+      }
       await markBackupNow()
       showToast('导入成功')
     } catch (err) {

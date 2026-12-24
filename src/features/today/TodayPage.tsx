@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import { addCheckin, undoLastCheckin } from '../../db/db'
+import { runAction } from '../../db/connection'
 import { useGameData } from '../../db/useGameData'
 import {
   computeStreak,
@@ -14,6 +15,7 @@ import {
 export default function TodayPage() {
   const { loading, habits, checkins, ledger, meta } = useGameData()
   const [toast, setToast] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
   const timer = useRef<number | null>(null)
 
   if (loading) return <div className="py-10 text-center text-sm text-slate-400">加载中…</div>
@@ -48,14 +50,30 @@ export default function TodayPage() {
     (lastBackup === null || Date.now() - lastBackup > 7 * 24 * 3600 * 1000)
 
   const handleCheck = async (habitId: string) => {
-    const res = await addCheckin(habitId)
-    if (res.ok) showToast(`+${res.energy} 能量`)
-    else if (res.reason) showToast(res.reason)
+    if (busy) return
+    setBusy(true)
+    try {
+      const result = await runAction(() => addCheckin(habitId))
+      if (!result.ok) return
+      const res = result.value
+      if (res.ok) showToast(`+${res.energy} 能量`)
+      else if (res.reason) showToast(res.reason)
+    } finally {
+      setBusy(false)
+    }
   }
 
   const handleUndo = async (habitId: string) => {
-    const res = await undoLastCheckin(habitId)
-    if (res.ok) showToast(`已撤销 -${res.energy} 能量`)
+    if (busy) return
+    setBusy(true)
+    try {
+      const result = await runAction(() => undoLastCheckin(habitId))
+      if (!result.ok) return
+      const res = result.value
+      if (res.ok) showToast(`已撤销 -${res.energy} 能量`)
+    } finally {
+      setBusy(false)
+    }
   }
 
   const dateLabel = `${monthDay(today)} · 周${weekdayShort(today)}`
@@ -143,6 +161,7 @@ export default function TodayPage() {
                 {count > 0 && (
                   <button
                     onClick={() => handleUndo(h.id)}
+                    disabled={busy}
                     aria-label="撤销一次"
                     className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 text-slate-400 active:bg-slate-100"
                   >
@@ -151,7 +170,7 @@ export default function TodayPage() {
                 )}
                 <button
                   onClick={() => handleCheck(h.id)}
-                  disabled={done}
+                  disabled={done || busy}
                   className={`h-9 min-w-[60px] rounded-full px-3 text-sm font-semibold transition active:scale-95 ${
                     done
                       ? 'bg-emerald-100 text-emerald-700'

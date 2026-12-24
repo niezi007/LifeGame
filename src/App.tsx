@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
+import { Component, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { initDB } from './db/db'
+import { DB_RECOVERED_EVENT, ensureDB, recoverDB } from './db/connection'
+import { todayStr } from './domain/game'
 import MePage from './features/me/MePage'
 import RewardsPage from './features/rewards/RewardsPage'
 import StatsPage from './features/stats/StatsPage'
@@ -14,10 +16,55 @@ const TABS: { key: Tab; label: string; icon: string }[] = [
   { key: 'me', label: '我的', icon: '👤' },
 ]
 
+class PageErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  private retry = async () => {
+    await recoverDB()
+    this.setState({ failed: false })
+  }
+
+  render() {
+    if (this.state.failed) {
+      return (
+        <div className="flex flex-col items-center gap-3 py-16 text-center">
+          <div className="text-sm text-slate-500">页面读取数据出错，需要重新连接本地数据</div>
+          <button
+            onClick={this.retry}
+            className="h-10 rounded-full bg-indigo-600 px-5 text-sm font-semibold text-white active:scale-95"
+          >
+            重新连接
+          </button>
+        </div>
+      )
+    }
+    return this.props.children
+  }
+}
+
 export default function App() {
   const [tab, setTab] = useState<Tab>('today')
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [resumeKey, setResumeKey] = useState(0)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [fatal, setFatal] = useState(false)
+  const [fatalHint, setFatalHint] = useState<string | null>(null)
+  const lastToday = useRef(todayStr())
+  const checking = useRef(false)
+  const noticeTimer = useRef<number | null>(null)
+
+  const remountPages = useCallback(() => setResumeKey((k) => k + 1), [])
+
+  const showNotice = useCallback((msg: string) => {
+    setNotice(msg)
+    if (noticeTimer.current) window.clearTimeout(noticeTimer.current)
+    noticeTimer.current = window.setTimeout(() => setNotice(null), 2500)
+  }, [])
 
   useEffect(() => {
     initDB()
@@ -25,20 +72,100 @@ export default function App() {
       .catch((e) => setError(String(e)))
   }, [])
 
+  useEffect(() => {
+    const onRecovered = () => {
+      remountPages()
+      setFatal(false)
+      setFatalHint(null)
+      showNotice('已重新连接本地数据')
+    }
+    window.addEventListener(DB_RECOVERED_EVENT, onRecovered)
+    return () => window.removeEventListener(DB_RECOVERED_EVENT, onRecovered)
+  }, [remountPages, showNotice])
+
+  useEffect(() => {
+    const check = async () => {
+      if (document.visibilityState !== 'visible' || checking.current) return
+      checking.current = true
+      try {
+        const today = todayStr()
+        if (today !== lastToday.current) {
+          lastToday.current = today
+          remountPages()
+        }
+        const health = await ensureDB()
+        if (health === 'recovered') {
+          remountPages()
+          showNotice('已重新连接本地数据')
+        } else if (health === 'failed') {
+          setFatal(true)
+        }
+      } finally {
+        checking.current = false
+      }
+    }
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') void check()
+    }
+    const onShow = () => void check()
+    const onFocus = () => void check()
+
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('pageshow', onShow)
+    window.addEventListener('focus', onFocus)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('pageshow', onShow)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [remountPages, showNotice])
+
+  const retryConnect = async () => {
+    const ok = await recoverDB()
+    if (ok) {
+      setFatal(false)
+      setFatalHint(null)
+      remountPages()
+    } else {
+      setFatalHint('仍然没有响应，请关闭页面重新打开')
+    }
+  }
+
   if (error) {
     return <div className="p-6 text-center text-sm text-rose-600">初始化失败：{error}</div>
   }
   if (!ready) {
     return <div className="flex min-h-screen items-center justify-center text-sm text-slate-400">加载中…</div>
   }
+  if (fatal) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center gap-3 p-6 text-center">
+        <div className="text-sm text-slate-600">本地数据暂时没有响应</div>
+        <button
+          onClick={retryConnect}
+          className="h-10 rounded-full bg-indigo-600 px-5 text-sm font-semibold text-white active:scale-95"
+        >
+          重新连接
+        </button>
+        {fatalHint && <div className="text-xs text-slate-400">{fatalHint}</div>}
+      </div>
+    )
+  }
 
   return (
     <div className="mx-auto min-h-screen max-w-[480px] bg-slate-100 pb-24">
-      <main className="px-4 pt-4">
-        {tab === 'today' && <TodayPage />}
-        {tab === 'stats' && <StatsPage />}
-        {tab === 'rewards' && <RewardsPage />}
-        {tab === 'me' && <MePage />}
+      {notice && (
+        <div className="pointer-events-none fixed inset-x-0 top-3 z-40 flex justify-center">
+          <div className="rounded-full bg-slate-800/90 px-4 py-1.5 text-xs text-white shadow-lg">{notice}</div>
+        </div>
+      )}
+      <main className="px-4 pt-4" key={resumeKey}>
+        <PageErrorBoundary>
+          {tab === 'today' && <TodayPage />}
+          {tab === 'stats' && <StatsPage />}
+          {tab === 'rewards' && <RewardsPage />}
+          {tab === 'me' && <MePage />}
+        </PageErrorBoundary>
       </main>
       <nav className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 backdrop-blur">
         <div
