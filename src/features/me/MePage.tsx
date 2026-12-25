@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { exportData, importData, markBackupNow } from '../../db/db'
 import { runAction } from '../../db/connection'
+import { clearDiagLog, formatDiagTime, readDiagLog, type DiagEntry } from '../../db/diag'
 import { useGameData } from '../../db/useGameData'
 import { BADGES } from '../../domain/constants'
 import { todayStr } from '../../domain/game'
@@ -10,6 +11,7 @@ export default function MePage() {
   const { loading, userBadges, meta, checkins } = useGameData()
   const fileRef = useRef<HTMLInputElement | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [log, setLog] = useState<DiagEntry[]>(() => readDiagLog())
   const timer = useRef<number | null>(null)
 
   if (loading) return <div className="py-10 text-center text-sm text-slate-400">加载中…</div>
@@ -18,6 +20,36 @@ export default function MePage() {
     setToast(msg)
     if (timer.current) window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => setToast(null), 1800)
+  }
+
+  const logText = log
+    .slice(-40)
+    .map((e) => `${formatDiagTime(e.t)} ${e.tag}${e.detail ? ` ${e.detail}` : ''}`)
+    .join('\n')
+
+  const handleCopyLog = async () => {
+    const fresh = readDiagLog()
+    setLog(fresh)
+    const text = fresh
+      .slice(-40)
+      .map((e) => `${formatDiagTime(e.t)} ${e.tag}${e.detail ? ` ${e.detail}` : ''}`)
+      .join('\n')
+    try {
+      await navigator.clipboard.writeText(text || '（暂无日志）')
+      showToast('已复制诊断日志')
+    } catch {
+      showToast('复制失败，请展开后手动选择')
+    }
+  }
+
+  const handleClearLog = () => {
+    clearDiagLog()
+    setLog([])
+    showToast('已清空诊断日志')
+  }
+
+  const handleReload = () => {
+    window.location.reload()
   }
 
   const earned = new Set(userBadges.map((b) => b.code))
@@ -29,7 +61,7 @@ export default function MePage() {
     : '尚未备份'
 
   const handleExport = async () => {
-    const result = await runAction(() => exportData(), 5000)
+    const result = await runAction(() => exportData(), 5000, 'export')
     if (!result.ok) {
       showToast('导出失败，已重新连接，请再试一次')
       return
@@ -57,7 +89,7 @@ export default function MePage() {
       const text = await file.text()
       const data = JSON.parse(text) as ExportPayload
       if (!window.confirm('导入会覆盖当前所有数据，确定继续？')) return
-      const result = await runAction(() => importData(data), 8000)
+      const result = await runAction(() => importData(data), 8000, 'import')
       if (!result.ok) {
         showToast('导入失败，已重新连接，请再试一次')
         return
@@ -152,7 +184,47 @@ export default function MePage() {
       </section>
 
       <section className="rounded-2xl bg-white p-4 shadow-sm">
-        <div className="text-sm font-semibold text-slate-700">关于</div>
+        <div className="text-sm font-semibold text-slate-700">诊断日志</div>
+        <div className="mt-1 text-[11px] text-slate-400">
+          最近 {log.length} 条 · 排查「切后台回来后点击没反应」用；仅存在本机
+        </div>
+        <div className="mt-2 flex gap-2">
+          <button
+            onClick={handleCopyLog}
+            className="h-9 flex-1 rounded-full border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 active:scale-95"
+          >
+            复制日志
+          </button>
+          <button
+            onClick={handleClearLog}
+            className="h-9 flex-1 rounded-full border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 active:scale-95"
+          >
+            清空
+          </button>
+        </div>
+        <details
+          className="mt-2"
+          onToggle={(e) => {
+            if ((e.currentTarget as HTMLDetailsElement).open) setLog(readDiagLog())
+          }}
+        >
+          <summary className="cursor-pointer text-xs text-indigo-600">展开查看</summary>
+          <pre className="mt-2 max-h-56 overflow-auto whitespace-pre-wrap break-all rounded-xl bg-slate-50 p-2 text-[10px] leading-relaxed text-slate-500">
+            {logText || '（暂无日志）'}
+          </pre>
+        </details>
+      </section>
+
+      <section className="rounded-2xl bg-white p-4 shadow-sm">
+        <div className="flex items-center justify-between">
+          <div className="text-sm font-semibold text-slate-700">关于</div>
+          <button
+            onClick={handleReload}
+            className="h-8 rounded-full border border-slate-200 px-3 text-xs font-semibold text-slate-500 active:scale-95"
+          >
+            重新加载应用
+          </button>
+        </div>
         <div className="mt-1 text-xs text-slate-400">
           人生游戏 LifeGame · v0.1 · 本地优先 PWA，数据不离开手机
         </div>

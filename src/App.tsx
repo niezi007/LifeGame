@@ -1,6 +1,14 @@
 import { Component, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { initDB } from './db/db'
-import { DB_RECOVERED_EVENT, ensureDB, recoverDB, requestDataRefresh } from './db/connection'
+import {
+  DB_RECOVERED_EVENT,
+  ensureDB,
+  hardReload,
+  recoverDB,
+  requestDataRefresh,
+  takeBootNotice,
+} from './db/connection'
+import { diagLog } from './db/diag'
 import { todayStr } from './domain/game'
 import MePage from './features/me/MePage'
 import RewardsPage from './features/rewards/RewardsPage'
@@ -15,6 +23,20 @@ const TABS: { key: Tab; label: string; icon: string }[] = [
   { key: 'rewards', label: '兑换', icon: '🎁' },
   { key: 'me', label: '我的', icon: '👤' },
 ]
+
+/** 后台停留超过这个时长，回来时直接整页重载，重建全部状态 */
+const LONG_BACKGROUND_MS = 60_000
+const TAB_KEY = 'lg:tab'
+
+function readSavedTab(): Tab {
+  try {
+    const saved = sessionStorage.getItem(TAB_KEY)
+    if (saved && TABS.some((t) => t.key === saved)) return saved as Tab
+  } catch {
+    // ignore
+  }
+  return 'today'
+}
 
 class PageErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false }
@@ -47,7 +69,7 @@ class PageErrorBoundary extends Component<{ children: ReactNode }, { failed: boo
 }
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>('today')
+  const [tab, setTabState] = useState<Tab>(readSavedTab)
   const [ready, setReady] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [resumeKey, setResumeKey] = useState(0)
@@ -56,7 +78,17 @@ export default function App() {
   const [fatalHint, setFatalHint] = useState<string | null>(null)
   const lastToday = useRef(todayStr())
   const checking = useRef(false)
+  const hiddenAt = useRef<number | null>(null)
   const noticeTimer = useRef<number | null>(null)
+
+  const setTab = useCallback((next: Tab) => {
+    setTabState(next)
+    try {
+      sessionStorage.setItem(TAB_KEY, next)
+    } catch {
+      // ignore
+    }
+  }, [])
 
   const remountPages = useCallback(() => setResumeKey((k) => k + 1), [])
 
@@ -73,7 +105,15 @@ export default function App() {
   }, [])
 
   useEffect(() => {
+    // 重载前留下的提示语（例如「已刷新页面以恢复数据连接」）
+    const bootNotice = takeBootNotice()
+    if (bootNotice) showNotice(bootNotice)
+  }, [showNotice])
+
+  useEffect(() => {
     const onRecovered = () => {
+      // 原地重连可能仍处于「半活」状态：能整页重载就重载，最干净
+      if (hardReload('db-recovered', '数据连接异常，已刷新页面恢复')) return
       remountPages()
       setFatal(false)
       setFatalHint(null)
@@ -84,7 +124,7 @@ export default function App() {
   }, [remountPages, showNotice])
 
   useEffect(() => {
-    const check = async () => {
+    const check = async (hiddenMs: number) => {
       if (document.visibilityState !== 'visible' || checking.current) return
       checking.current = true
       try {
@@ -93,11 +133,19 @@ export default function App() {
           lastToday.current = today
           remountPages()
         }
+        diagLog('resume', { hiddenMs })
+        // 长时间后台：直接整页重载，重建数据库连接、订阅与 React 状态
+        if (hiddenMs >= LONG_BACKGROUND_MS) {
+          if (hardReload(`bg-${Math.round(hiddenMs / 1000)}s`, '已刷新页面以恢复数据连接')) return
+        }
         // 不管探活结果如何，先让页面重读一次：
         // 连接可能还是好的，但 liveQuery 订阅在后台冻结后已经失效
         requestDataRefresh()
         const health = await ensureDB()
+        diagLog('probe', health)
         if (health === 'recovered') {
+          // 探活失败说明连接已经不健康，原地重连不足以恢复时直接整页重载
+          if (hardReload('probe-recovered', '已刷新页面以恢复数据连接')) return
           remountPages()
           showNotice('已重新连接本地数据')
         } else if (health === 'failed') {
@@ -108,10 +156,16 @@ export default function App() {
       }
     }
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') void check()
+      if (document.visibilityState === 'visible') {
+        const hiddenMs = hiddenAt.current ? Date.now() - hiddenAt.current : 0
+        hiddenAt.current = null
+        void check(hiddenMs)
+      } else {
+        hiddenAt.current = Date.now()
+      }
     }
-    const onShow = () => void check()
-    const onFocus = () => void check()
+    const onShow = () => void check(0)
+    const onFocus = () => void check(0)
 
     document.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('pageshow', onShow)

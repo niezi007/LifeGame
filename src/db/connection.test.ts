@@ -1,7 +1,16 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { addCheckin, db, initDB } from './db'
-import { ensureDB, pingDB, recoverDB, runAction, withTimeout, DATA_REFRESH_EVENT } from './connection'
+import {
+  ensureDB,
+  hardReload,
+  pingDB,
+  recoverDB,
+  runAction,
+  takeBootNotice,
+  withTimeout,
+  DATA_REFRESH_EVENT,
+} from './connection'
 
 beforeEach(async () => {
   db.close()
@@ -69,5 +78,54 @@ describe('db connection resilience', () => {
       g.window = prev
     }
     expect(count).toBe(1)
+  })
+})
+
+describe('hard reload guard', () => {
+  function makeSessionStorage(): Storage {
+    const map = new Map<string, string>()
+    return {
+      get length() {
+        return map.size
+      },
+      clear: () => map.clear(),
+      getItem: (k: string) => map.get(k) ?? null,
+      key: (i: number) => [...map.keys()][i] ?? null,
+      removeItem: (k: string) => {
+        map.delete(k)
+      },
+      setItem: (k: string, v: string) => {
+        map.set(k, String(v))
+      },
+    }
+  }
+
+  it('reloads once, then refuses a second reload within the guard window', () => {
+    const g = globalThis as unknown as {
+      window?: unknown
+      location?: unknown
+      sessionStorage?: unknown
+    }
+    const prev = { window: g.window, location: g.location, sessionStorage: g.sessionStorage }
+    let reloads = 0
+    g.window = {}
+    g.location = {
+      reload: () => {
+        reloads += 1
+      },
+    }
+    g.sessionStorage = makeSessionStorage()
+    try {
+      expect(hardReload('first', '提示语')).toBe(true)
+      expect(reloads).toBe(1)
+      expect(hardReload('second')).toBe(false)
+      expect(reloads).toBe(1)
+      expect(takeBootNotice()).toBe('提示语')
+      expect(takeBootNotice()).toBeNull()
+    } finally {
+      g.window = prev.window
+      g.location = prev.location
+      g.sessionStorage = prev.sessionStorage
+    }
   })
 })

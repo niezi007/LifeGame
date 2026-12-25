@@ -9,6 +9,10 @@ const base = process.env.VITE_BASE || '/'
 
 export default defineConfig({
   base,
+  define: {
+    // 写进构建产物，手机上诊断日志里能看出跑的是哪一次构建
+    __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
+  },
   plugins: [
     react(),
     tailwindcss(),

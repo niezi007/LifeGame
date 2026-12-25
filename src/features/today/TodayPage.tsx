@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { addCheckin, undoLastCheckin } from '../../db/db'
-import { runAction } from '../../db/connection'
+import { ACTION_TIMEOUT, runAction } from '../../db/connection'
 import { useGameData } from '../../db/useGameData'
 import {
   computeStreak,
@@ -53,7 +53,7 @@ export default function TodayPage() {
     if (busy) return
     setBusy(true)
     try {
-      const result = await runAction(() => addCheckin(habitId))
+      const result = await runAction(() => addCheckin(habitId), ACTION_TIMEOUT, 'checkin')
       if (!result.ok) return
       const res = result.value
       if (res.ok) showToast(`+${res.energy} 能量`)
@@ -67,7 +67,7 @@ export default function TodayPage() {
     if (busy) return
     setBusy(true)
     try {
-      const result = await runAction(() => undoLastCheckin(habitId))
+      const result = await runAction(() => undoLastCheckin(habitId), ACTION_TIMEOUT, 'undo')
       if (!result.ok) return
       const res = result.value
       if (res.ok) showToast(`已撤销 -${res.energy} 能量`)

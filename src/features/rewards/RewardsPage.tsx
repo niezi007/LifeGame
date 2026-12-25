@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { fulfillRedemption, redeemReward } from '../../db/db'
-import { runAction } from '../../db/connection'
+import { ACTION_TIMEOUT, runAction } from '../../db/connection'
 import { useGameData } from '../../db/useGameData'
 import { REWARD_CATEGORY_LABEL } from '../../domain/constants'
 import { sumEnergy } from '../../domain/game'
@@ -29,7 +29,7 @@ export default function RewardsPage() {
 
   const doRedeem = async (reward: Reward) => {
     setConfirm(null)
-    const result = await runAction(() => redeemReward(reward.id))
+    const result = await runAction(() => redeemReward(reward.id), ACTION_TIMEOUT, 'redeem')
     if (!result.ok) return
     const res = result.value
     if (res.ok) showToast(`已兑换「${reward.name}」-${reward.cost} 能量`)
@@ -37,7 +37,7 @@ export default function RewardsPage() {
   }
 
   const doFulfill = async (id: string) => {
-    await runAction(() => fulfillRedemption(id))
+    await runAction(() => fulfillRedemption(id), ACTION_TIMEOUT, 'fulfill')
   }
 
   const history = [...redemptions].sort((a, b) => b.redeemedAt - a.redeemedAt)

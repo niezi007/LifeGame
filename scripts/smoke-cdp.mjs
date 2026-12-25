@@ -90,7 +90,7 @@ for (const c of ['可用能量', '烧烤', '小火锅', '按摩', '短途游', '
 
 const meText = await switchTab('我的')
 console.log('--- 我的 ---')
-for (const c of ['徽章墙', '初次启程', '导出 JSON', '导入 JSON', '规则（一屏看完）']) {
+for (const c of ['徽章墙', '初次启程', '导出 JSON', '导入 JSON', '规则（一屏看完）', '诊断日志', '重新加载应用']) {
   console.log(`${meText?.includes(c) ? 'OK  ' : 'MISS'} ${c}`)
 }
 
